@@ -184,110 +184,38 @@ python3 examples/direct_responses_inprocess.py --auth-mode az_cli
 
 ---
 
-## 4. Testing Results (Verified Multi-Surface Workaround Runs)
+## 4. Testing Results
 
-All five workaround scenarios below were verified live against Azure OpenAI Responses API deployments in **`Region A (eastus2)`** (`gpt-6.1-sol`) and **`Region B (swedencentral)`** (`gpt-6.1-terra`) with `store: false`, `include: ["reasoning.encrypted_content"]`, `reasoning.effort: "high"`, and keyless Microsoft Entra ID Managed Identity authentication (`disableLocalAuth = true`).
+Verified live against Azure OpenAI Responses API deployments in **`Region A (eastus2)`** (`gpt-6.1-sol`) and **`Region B (swedencentral)`** (`gpt-6.1-terra`) with `store: false`, `include: ["reasoning.encrypted_content"]`, `reasoning.effort: "high"`, and keyless Microsoft Entra ID Managed Identity auth.
 
-Full standalone HTML report: [`docs/test-report.html`](docs/test-report.html).
+### End-to-End Walkthrough (3-Turn Cross-Region Round-Trip)
 
-### Workaround Summary Matrix (5 / 5 Runs PASS — 19 / 19 Live HTTP 200 Calls)
+Below is a single representative round-trip (`Region A → Region B → Region A`) captured live from the Codex client engine (`codex app-server`, identical wire contract to Codex CLI and direct Responses API clients):
 
-| Run | Client Surface | Region Path | Mechanism | Calls / HTTP | Peak Prompt Cache Rate | Outcome |
-| --- | --- | --- | --- | --- | ---: | --- |
-| **S4** | **Codex CLI** (`codex-cli 0.174.0`) | `Region A (eastus2)` → `Region B (swedencentral)` → `Region A (eastus2)` | Sanitizing Gateway | 3 / all `200` | **55.6%** (T3 return) | **PASS** — T3 kept native `Region A` `rs_*`, stripped `Region B` `rs_*` |
-| **S5** | **Codex CLI** (coding + shell/file tools) | `Region A (eastus2)` → `Region B (swedencentral)` | Sanitizing Gateway | 7 / all `200` | **99.1%** (re-warm on next call) | **PASS** — `gpt-6.1-terra` patched `calc.py`, verified `ALL_TESTS_PASSED` on disk |
-| **A2** | **Codex Client `app-server`** (VS Code / Desktop JSON-RPC) | `Region A (eastus2)` → `Region B (swedencentral)` → `Region A (eastus2)` | Sanitizing Gateway | 3 / all `200` | **55.5%** (T3 return) | **PASS** — seamless mid-thread model switch & return cache hit |
-| **B2** | **Direct Python Responses API** | `Region A (eastus2)` → `Region B (swedencentral)` → `Region A (eastus2)` | Sanitizing Gateway | 3 / all `200` | **0.0%** *(input <1,024 tok)* | **PASS** — selective `rs_*` strip/keep across direct HTTP calls |
-| **B3** | **Direct Python Responses API** | `Region A (eastus2)` → `Region B (swedencentral)` → `Region A (eastus2)` | **In-Process `src/sanitizer.py`** (zero proxy hop) | 3 / all `200` | **99.9%** (T1) / **92.6%** (T2) / **89.5%** (T3) | **PASS** — zero proxy hop with sustained high prompt cache hit rates |
+#### Turn 1 — `gpt-6.1-sol` @ `Region A (eastus2)` *(baseline)*
+- **Prompt:** `Remember codename HELIOS-8294. Find the smallest positive integer n such that n mod 3 = 2, n mod 5 = 3, and n mod 7 = 2. Reply concisely with the codename and n.`
+- **Gateway action:** No prior `rs_*` items in `input[]` → forwarded as-is; recorded emitted `rs_07eed5…2264` (`1,932 B`) as belonging to `eastus2`.
+- **Response (`HTTP 200`):** `HELIOS-8294: n = 23.`
+- **Tokens / Cache:** `10,653` input · `0` cached (`0.0%`, cold start) · `65` reasoning tokens.
 
-> **Prompt cache threshold note:** Azure OpenAI prompt caching activates only when `input_tokens >= 1,024`. In **B2**, short bare prompts totaled only `59–270` input tokens, so `cached_tokens = 0` (`0.0%`) is expected behavior. When the same direct Responses API pattern exceeds the threshold in **B3** (`2,064–2,304` input tokens), prompt caching immediately achieves **89.5%–99.9%**, matching the **55.5%–55.6%** round-trip return hits observed in **A2** and **S4** and the **99.1%** post-switch re-warm in **S5**.
+#### Turn 2 — Switch mid-session to `gpt-6.1-terra` @ `Region B (swedencentral)` *(cross-region switch)*
+- **Prompt:** `Using n from Turn 1, find the smallest integer m > n such that m mod 4 = 3, m mod 9 = 5, and m mod 11 = 7. Also repeat the Turn 1 codename HELIOS-8294 and remember secondary tag BOREAL-551. Reply concisely with the codename, tag, and m.`
+- **Gateway action:** Client replayed Turn 1's `rs_07eed5…2264` (`eastus2`) → **stripped 1 foreign `rs_*` item** (preventing HTTP 400 `invalid_encrypted_content`), kept all conversation messages intact, and recorded `swedencentral`'s new `rs_07eed5…c2a1` (`2,468 B`).
+- **Response (`HTTP 200`):** `HELIOS-8294 · BOREAL-551 · m = 95`
+- **Tokens / Cache:** `14,868` input · `0` cached (`0.0%`, expected one-turn miss in new region) · `131` reasoning tokens.
 
----
+#### Turn 3 — Switch back to `gpt-6.1-sol` @ `Region A (eastus2)` *(selective round-trip)*
+- **Prompt:** `Recall both the Turn 1 codename and the Turn 2 secondary tag, and compute m + n using m from Turn 2 and n from Turn 1. Reply concisely.`
+- **Gateway action:** Client replayed both `rs_*` items → **kept 1 native `eastus2` item (`rs_07eed5…2264`) and stripped 1 foreign `swedencentral` item (`rs_07eed5…c2a1`)**.
+- **Response (`HTTP 200`):** `HELIOS-8294 · BOREAL-551 · m + n = 118`
+- **Tokens / Cache:** `19,179` input · **`10,650` cached (`55.5%` cache hit)** · `15` reasoning tokens.
 
-### S4 — Codex CLI Sanitizing Round-Trip (`Region A (eastus2)` → `Region B (swedencentral)` → `Region A (eastus2)`)
+### Summary Across All Tested Surfaces
 
-| Turn | Model @ Region | HTTP | Sanitizer `rs_*` Action | Input Tok | Cached Tok (Rate) | Output Tok | Reasoning Tok |
-| --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| **T1** | `gpt-6.1-sol` @ `Region A (eastus2)` | `200` | 0 seen · emitted `rs_09e39a…e31cf6` (2,404 B) | 10,660 | 0 (0.0%) | 137 | 121 |
-| **T2** | `gpt-6.1-terra` @ `Region B (swedencentral)` | `200` | **1 seen / 0 kept / 1 stripped** (`Region A`) · emitted `rs_09e39a…86fe2d` (2,060 B) | 14,817 | 0 (0.0%) | 109 | 74 |
-| **T3** | `gpt-6.1-sol` @ `Region A (eastus2)` | `200` | **2 seen / 1 kept (`Region A`) / 1 stripped (`Region B`)** · emitted `rs_09e39a…667b7f` (1,548 B) | 19,181 | **10,657 (55.6%)** | 40 | 18 |
+The same selective strip/keep behavior passed **100% (`19/19` live `HTTP 200` calls)** across all three client surfaces:
+- **Codex CLI** (`codex-cli 0.174.0`): identical round-trip (`55.6%` return cache hit) plus a 7-call coding + tool-execution switch where `gpt-6.1-terra` patched a repo bug (`ALL_TESTS_PASSED`) and re-warmed prompt cache to **`99.1%`** (`16,563 / 16,714` tokens) on the very next call.
+- **Codex IDE / Desktop client** (`codex app-server`): walkthrough above (`55.5%` return cache hit).
+- **Direct Python Responses API** (`src/sanitizer.py` in-process, zero proxy hop): `3/3` `HTTP 200` with **`89.5%–99.9%`** prompt cache hit rates across all turns.
 
-- **T1 Prompt:** `Remember codename ORION-42. Find the smallest positive integer n such that n mod 3 = 2, n mod 5 = 3, n mod 7 = 2, and n^2 mod 11 = 4. State codename and n concisely.`
-  - **Retrieved Response:** `ORION-42: n = 233.`
-- **T2 Prompt:** `Multiply your previous n by 13 and repeat the codename. Show brief verification and reply concisely.`
-  - **Retrieved Response:** `ORION-42: **3029**.` / `Verification: 233 × 13 = 2330 + 699 = 3029.`
-- **T3 Prompt:** `Take the product from the previous turn, subtract 85, and repeat the codename. Reply in one short line.`
-  - **Retrieved Response:** `ORION-42: 3029 − 85 = 2944.`
-
----
-
-### S5 — Codex CLI Coding + Tool Execution (`Region A (eastus2)` → `Region B (swedencentral)`)
-
-| Call / Turn | Model @ Region | HTTP | Sanitizer `rs_*` Action | Input Tok | Cached Tok (Rate) | Output Tok | Reasoning Tok |
-| --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| `#11` T1 | `gpt-6.1-sol` @ `Region A (eastus2)` | `200` | 0 seen (tool discovery) | 10,651 | 0 (0.0%) | 193 | 0 |
-| `#12` T1 | `gpt-6.1-sol` @ `Region A (eastus2)` | `200` | 0 seen (read `calc.py` & `test_calc.py`) | 10,980 | **10,648 (97.0%)** | 106 | 0 |
-| `#13` T1 | `gpt-6.1-sol` @ `Region A (eastus2)` | `200` | 0 seen · emitted `rs_0b02dd…984ef9` (1,996 B) | 11,565 | **10,977 (94.9%)** | 321 | 51 |
-| `#14` T1 | `gpt-6.1-sol` @ `Region A (eastus2)` | `200` | **1 seen / 1 kept (`Region A`) / 0 stripped** | 12,050 | **11,562 (96.0%)** | 407 | 0 |
-| `#15` T2 | `gpt-6.1-terra` @ `Region B (swedencentral)` | `200` | **1 seen / 0 kept / 1 stripped** (`Region A`) | 16,566 | 0 (0.0%) | 124 | 0 |
-| `#16` T2 | `gpt-6.1-terra` @ `Region B (swedencentral)` | `200` | **1 seen / 0 kept / 1 stripped** (`Region A`) | 16,714 | **16,563 (99.1%)** | 207 | 0 |
-| `#17` T2 | `gpt-6.1-terra` @ `Region B (swedencentral)` | `200` | **1 seen / 0 kept / 1 stripped** (`Region A`) | 17,249 | **16,711 (96.9%)** | 90 | 0 |
-
-- **T1 Prompt:** `Inspect calc.py and test_calc.py in the current directory, run python3 test_calc.py to observe the failure, and analyze why the bug happens including edge cases like zero-sum weights. Do NOT edit any files yet.`
-  - **Retrieved Response (excerpt):** Identified `total_w = len(pairs)` bug at `calc.py:6` (divides by pair count instead of `sum(weight)`), confirmed all three assertions fail (`35.0` vs `17.5`, `20.0` vs `10.0`, `125.0` vs `50.0`), and documented zero-sum weight, zero-weight entry, empty-input, and negative-weight edge cases without editing files.
-- **T2 Prompt:** `Now fix calc.py (including guarding against total weight == 0 with ValueError) and run python3 test_calc.py to verify ALL_TESTS_PASSED. Report the exact change and test output.`
-  - **Retrieved Response:** `In calc.py, replaced len(pairs) with sum(w for _, w in pairs) and added ValueError('total weight is zero') when the sum is zero. python3 test_calc.py output: ALL_TESTS_PASSED. Separate checks confirmed the zero-weight guard.` *(Independently verified on disk: `python3 test_calc.py` exited `0` with `ALL_TESTS_PASSED`.)*
-
----
-
-### A2 — Codex Client `app-server` (VS Code Extension / Desktop App Protocol) Round-Trip
-
-| Turn | Model @ Region | HTTP | Sanitizer `rs_*` Action | Input Tok | Cached Tok (Rate) | Output Tok | Reasoning Tok |
-| --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| **T1** | `gpt-6.1-sol` @ `Region A (eastus2)` | `200` | 0 seen · emitted `rs_07eed5…2264` (1,932 B) | 10,653 | 0 (0.0%) | 83 | 65 |
-| **T2** | `gpt-6.1-terra` @ `Region B (swedencentral)` | `200` | **1 seen / 0 kept / 1 stripped** (`Region A`) · emitted `rs_07eed5…c2a1` (2,468 B) | 14,868 | 0 (0.0%) | 154 | 131 |
-| **T3** | `gpt-6.1-sol` @ `Region A (eastus2)` | `200` | **2 seen / 1 kept (`Region A`) / 1 stripped (`Region B`)** · emitted `rs_07eed5…dc84` (1,548 B) | 19,179 | **10,650 (55.5%)** | 40 | 15 |
-
-- **T1 Prompt:** `Remember codename HELIOS-8294. Find the smallest positive integer n such that n mod 3 = 2, n mod 5 = 3, and n mod 7 = 2. Reply concisely with the codename and n.`
-  - **Retrieved Response:** `HELIOS-8294: n = 23.`
-- **T2 Prompt:** `Using n from Turn 1, find the smallest integer m > n such that m mod 4 = 3, m mod 9 = 5, and m mod 11 = 7. Also repeat the Turn 1 codename HELIOS-8294 and remember secondary tag BOREAL-551. Reply concisely with the codename, tag, and m.`
-  - **Retrieved Response:** `HELIOS-8294 · BOREAL-551 · m = 95`
-- **T3 Prompt:** `Recall both the Turn 1 codename and the Turn 2 secondary tag, and compute m + n using m from Turn 2 and n from Turn 1. Reply concisely.`
-  - **Retrieved Response:** `HELIOS-8294 · BOREAL-551 · m + n = 118`
-
----
-
-### B2 — Direct Responses API (Python) via Sanitizing Gateway
-
-| Turn | Model @ Region | HTTP | Sanitizer `rs_*` Action | Input Tok | Cached Tok (Rate) | Output Tok | Reasoning Tok |
-| --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| **T1** | `gpt-6.1-sol` @ `Region A (eastus2)` | `200` | 0 seen · emitted `rs_0727a3…5910` (1,784 B) | 59 | 0 (0.0%)* | 64 | 48 |
-| **T2** | `gpt-6.1-terra` @ `Region B (swedencentral)` | `200` | **1 seen / 0 kept / 1 stripped** (`Region A`) · emitted `rs_0727a3…fc79` (2,212 B) | 156 | 0 (0.0%)* | 125 | 104 |
-| **T3** | `gpt-6.1-sol` @ `Region A (eastus2)` | `200` | **2 seen / 1 kept (`Region A`) / 1 stripped (`Region B`)** · emitted `rs_0727a3…23bb` (1,508 B) | 270 | 0 (0.0%)* | 37 | 13 |
-
-*\*Input token count (59–270) is below Azure OpenAI's 1,024-token prompt cache minimum.*
-
-- **T1 Prompt:** `Remember codename ORION-4829. Find the smallest positive integer n such that n mod 3 = 2, n mod 5 = 3, and n mod 7 = 2. Reply concisely with the codename and n.`
-  - **Retrieved Response:** `ORION-4829: n = 23`
-- **T2 Prompt:** `Using n from Turn 1, find the smallest integer m > n such that m mod 4 = 3, m mod 9 = 5, and m mod 11 = 7. Also repeat the Turn 1 codename ORION-4829 and remember secondary tag VEGA-913. Reply concisely with the codename, tag, and m.`
-  - **Retrieved Response:** `ORION-4829, VEGA-913: m = 95`
-- **T3 Prompt:** `Recall both the Turn 1 codename and the Turn 2 secondary tag, and compute m + n using m from Turn 2 and n from Turn 1. Reply concisely.`
-  - **Retrieved Response:** `ORION-4829, VEGA-913: m + n = 118.`
-
----
-
-### B3 — Direct Responses API (Python) with In-Process `src/sanitizer.py` Library (Zero Proxy Hop)
-
-| Turn | Model @ Region | HTTP | Sanitizer `rs_*` Action | Input Tok | Cached Tok (Rate) | Output Tok | Reasoning Tok |
-| --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| **T1** | `gpt-6.1-sol` @ `Region A (eastus2)` | `200` | 0 seen · emitted `rs_05f65d…a31f` (1,976 B) | 2,064 | **2,061 (99.9%)** | 91 | 73 |
-| **T2** | `gpt-6.1-terra` @ `Region B (swedencentral)` | `200` | **1 seen / 0 kept / 1 stripped** (`Region A`) · emitted `rs_05f65d…8c34` (2,020 B) | 2,163 | **2,004 (92.6%)** | 102 | 79 |
-| **T3** | `gpt-6.1-sol` @ `Region A (eastus2)` | `200` | **2 seen / 1 kept (`Region A`) / 1 stripped (`Region B`)** · emitted `rs_05f65d…1c84` (1,656 B) | 2,304 | **2,061 (89.5%)** | 54 | 29 |
-
-- **T1 Prompt:** `Remember codename TITAN-6712. Find the smallest positive integer n such that n mod 3 = 2, n mod 5 = 3, and n mod 7 = 2. Reply concisely with the codename and n.`
-  - **Retrieved Response:** `TITAN-6712: n = 23.`
-- **T2 Prompt:** `Using n from Turn 1, find the smallest integer m > n such that m mod 4 = 3, m mod 9 = 5, and m mod 11 = 7. Also repeat the Turn 1 codename TITAN-6712 and remember secondary tag LYRA-208. Reply concisely with the codename, tag, and m.`
-  - **Retrieved Response:** `TITAN-6712; LYRA-208; m = 95.`
-- **T3 Prompt:** `Recall both the Turn 1 codename and the Turn 2 secondary tag, and compute m + n using m from Turn 2 and n from Turn 1. Reply concisely.`
-  - **Retrieved Response:** `TITAN-6712; LYRA-208; m + n = 118.`
+Full wire logs and transcripts for all 5 runs are archived in [`docs/test-report.html`](docs/test-report.html).
 
