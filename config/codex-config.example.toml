@@ -1,0 +1,22 @@
+# Example ~/.codex/config.toml pointing Codex CLI at the local sanitizing gateway.
+# Export a placeholder local key (upstream auth uses Microsoft Entra ID / Managed Identity):
+#   export CODEX_GATEWAY_KEY="local-gateway-placeholder"
+
+model_provider = "aoai_gateway_sanitize"
+model = "gpt-6.1-sol"
+model_reasoning_effort = "high"
+
+[model_providers.aoai_gateway_sanitize]
+name = "Azure OpenAI Cross-Region Sanitizing Gateway"
+base_url = "http://127.0.0.1:8787/mode/sanitize/v1"
+env_key = "CODEX_GATEWAY_KEY"
+wire_api = "responses"
+supports_websockets = false
+
+# Optional: Passthrough provider for reproducing the raw cross-region HTTP 400 error
+[model_providers.aoai_gateway_passthrough]
+name = "Azure OpenAI Passthrough Gateway (Repro Mode)"
+base_url = "http://127.0.0.1:8787/mode/passthrough/v1"
+env_key = "CODEX_GATEWAY_KEY"
+wire_api = "responses"
+supports_websockets = false

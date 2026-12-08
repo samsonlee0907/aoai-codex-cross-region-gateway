@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Codex CLI Cross-Region Model Switch Verification Report</title>
+<style>
+  :root {
+    --bg: #f6f8fa; --surface: #ffffff; --surface-2: #f9fafb;
+    --border: #d0d7de; --border-soft: #e5e9f0; --text: #1f2328; --muted: #59636e;
+    --accent: #0969da; --accent-soft: #ddf4ff; --pass: #1a7f37; --pass-bg: #dafbe1;
+    --fail: #cf222e; --fail-bg: #ffebe9; --warn: #9a6700; --warn-bg: #fff8c5;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: var(--sans); color: var(--text); background: var(--bg); line-height: 1.5; font-size: 14px; }
+  .wrap { max-width: 1220px; margin: 0 auto; padding: 28px 24px 64px; }
+  header.hero { background: linear-gradient(135deg, #0b192c 0%, #153257 60%, #1d4e89 100%); color: #fff; border-radius: 12px; padding: 28px 32px; margin-bottom: 24px; }
+  .hero-kicker { font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: #93c5fd; font-weight: 600; margin-bottom: 6px; }
+  header.hero h1 { margin: 0 0 8px; font-size: 24px; line-height: 1.25; }
+  header.hero p { margin: 0; color: #dbeafe; max-width: 920px; font-size: 14.5px; }
+  .hero-meta { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.16); font-size: 12px; color: #bfdbfe; }
+  .hero-meta strong { color: #fff; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 24px; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
+  .kpi-label { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 600; }
+  .kpi-val { font-size: 26px; font-weight: 700; margin: 4px 0 2px; }
+  .kpi-sub { font-size: 12px; color: var(--muted); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px 24px; margin-bottom: 20px; }
+  h2 { margin: 0 0 12px; font-size: 17px; border-bottom: 1px solid var(--border-soft); padding-bottom: 8px; }
+  h3 { margin: 0 0 4px; font-size: 15.5px; }
+  .muted { color: var(--muted); font-size: 12.5px; }
+  .sub { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+  code { font-family: var(--mono); font-size: 12px; background: #eff1f3; padding: 1px 5px; border-radius: 4px; }
+  header.hero code { background: rgba(255,255,255,0.14); color: #fff; }
+  pre { font-family: var(--mono); font-size: 12px; margin: 6px 0 0; padding: 10px 12px; border-radius: 6px; background: #f6f8fa; border: 1px solid var(--border-soft); overflow-x: auto; white-space: pre-wrap; word-break: break-word; }
+  pre.err-box { background: #fff5f5; border-color: #ffcecb; color: #82071e; }
+  pre.code-box { background: #0d1117; color: #e6edf3; border-color: #30363d; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+  .badge-pass { background: var(--pass-bg); color: var(--pass); }
+  .badge-fail { background: var(--fail-bg); color: var(--fail); }
+  .badge-repro { background: var(--warn-bg); color: var(--warn); }
+  .badge-blue { background: var(--accent-soft); color: var(--accent); }
+  .badge-gray { background: #eaeef2; color: #3b434b; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--border-soft); text-align: left; vertical-align: top; }
+  th { background: var(--surface-2); font-weight: 600; color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.03em; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .warn-txt { color: var(--warn); }
+  .ok-txt { color: var(--pass); }
+  .sc-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border-soft); }
+  .sc-id { display: inline-block; background: #0b192c; color: #fff; font-family: var(--mono); font-size: 11.5px; font-weight: 700; padding: 2px 7px; border-radius: 5px; margin-bottom: 4px; }
+  .turn-box { border: 1px solid var(--border-soft); border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; background: var(--surface-2); }
+  .turn-fail { border-color: #ffcecb; background: #fff8f8; }
+  .turn-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .turn-num { font-weight: 700; margin-right: 4px; }
+  .turn-prompt { margin-bottom: 8px; }
+  .turn-sub { margin-top: 8px; }
+  .tool-list { margin: 4px 0 0; padding-left: 18px; }
+  .agent-msg { margin-top: 8px; }
+  .wire-stack { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .wire-call { background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 12px; }
+  .wire-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  .wire-note { margin-top: 6px; padding: 5px 8px; border-radius: 5px; font-size: 12px; }
+  .warn-bg { background: var(--warn-bg); color: #5c3d00; }
+  .ok-bg { background: var(--pass-bg); color: #116329; }
+  .info-bg { background: var(--accent-soft); color: #0550ae; }
+  .disk-verify { margin-top: 14px; padding: 14px; border-radius: 8px; background: #f0f9ff; border: 1px solid #bae6fd; }
+  .disk-title { font-weight: 700; margin-bottom: 10px; }
+  .disk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="hero-kicker">De-Identified Live Verification Report</div>
+    <h1>Codex CLI Cross-Region Model Switching &amp; Sanitizing Gateway Verification</h1>
+    <p>Live verification using <code>codex-cli 0.174.0</code> against Azure OpenAI Responses API (<code>store: false</code>, <code>include: ["reasoning.encrypted_content"]</code>) across two Azure regions (<code>eastus2</code> and <code>swedencentral</code>) demonstrating the <code>invalid_encrypted_content</code> boundary and validating the short-term region-aware sanitizing gateway.</p>
+    <div class="hero-meta">
+      <div><strong>Client:</strong> codex-cli 0.174.0 (Node v22.23.5)</div>
+      <div><strong>Reasoning Effort:</strong> high</div>
+      <div><strong>Auth:</strong> Keyless Microsoft Entra ID (Managed Identity)</div>
+      <div><strong>Wire Calls Verified:</strong> 20</div>
+    </div>
+  </header>
+
+  <section class="kpi-grid">
+    <div class="kpi">
+      <div class="kpi-label">Cross-Region Passthrough Failures</div>
+      <div class="kpi-val" style="color:var(--fail)">2 / 2</div>
+      <div class="kpi-sub">100% symmetric HTTP 400 <code>invalid_encrypted_content</code> (S2 &amp; S3)</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Gateway Workaround Scenarios</div>
+      <div class="kpi-val" style="color:var(--pass)">100% PASS</div>
+      <div class="kpi-sub">S4 round-trip &amp; S5 coding+tools (10/10 HTTP 200)</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Foreign Items Stripped</div>
+      <div class="kpi-val" style="color:var(--warn)">5</div>
+      <div class="kpi-sub">Same-region <code>rs_*</code> items preserved intact on round-trip</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Post-Switch Cache Re-Warm (S5)</div>
+      <div class="kpi-val" style="color:var(--accent)">99.1%</div>
+      <div class="kpi-sub">16,563 / 16,714 cached tokens on next call</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Scenario Summary</h2>
+    <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr><th>Scenario</th><th>Region Path</th><th>Gateway Mode</th><th>Calls</th><th>HTTP</th><th class="num">Encrypted Items</th><th>Verdict</th></tr>
+        </thead>
+        <tbody>
+    <tr>
+      <td><strong><a href="#sc-S1">S1</a></strong><div class="sub">Same-Region Control</div></td>
+      <td><code>eastus2 -&gt; eastus2</code></td>
+      <td><span class="badge badge-gray">Passthrough</span></td>
+      <td>2 turns / 2 HTTP</td>
+      <td><code>200, 200</code></td>
+      <td class="num">1 seen / <strong>1</strong> kept / <strong class="">0</strong> stripped</td>
+      <td><span class="badge badge-pass">PASS (2/2 turns)</span></td>
+    </tr>
+    
+    <tr>
+      <td><strong><a href="#sc-S2">S2</a></strong><div class="sub">Cross-Region Failure &amp; Return Recovery</div></td>
+      <td><code>eastus2 -&gt; swedencentral -&gt; eastus2</code></td>
+      <td><span class="badge badge-gray">Passthrough</span></td>
+      <td>3 turns / 3 HTTP</td>
+      <td><code>200, 400, 200</code></td>
+      <td class="num">2 seen / <strong>2</strong> kept / <strong class="">0</strong> stripped</td>
+      <td><span class="badge badge-repro">REPRODUCED HTTP 400 on T2; T3 recovered</span></td>
+    </tr>
+    
+    <tr>
+      <td><strong><a href="#sc-S3">S3</a></strong><div class="sub">Reverse Cross-Region Failure</div></td>
+      <td><code>swedencentral -&gt; eastus2</code></td>
+      <td><span class="badge badge-gray">Passthrough</span></td>
+      <td>2 turns / 2 HTTP</td>
+      <td><code>200, 400</code></td>
+      <td class="num">1 seen / <strong>1</strong> kept / <strong class="">0</strong> stripped</td>
+      <td><span class="badge badge-repro">REPRODUCED HTTP 400 on T2 (symmetric)</span></td>
+    </tr>
+    
+    <tr>
+      <td><strong><a href="#sc-S4">S4</a></strong><div class="sub">Sanitizing Gateway Workaround (Round-Trip)</div></td>
+      <td><code>eastus2 -&gt; swedencentral -&gt; eastus2</code></td>
+      <td><span class="badge badge-blue">Sanitize</span></td>
+      <td>3 turns / 3 HTTP</td>
+      <td><code>200, 200, 200</code></td>
+      <td class="num">3 seen / <strong>1</strong> kept / <strong class="warn-txt">2</strong> stripped</td>
+      <td><span class="badge badge-pass">PASS (3/3 turns, selective stripping)</span></td>
+    </tr>
+    
+    <tr>
+      <td><strong><a href="#sc-S5">S5</a></strong><div class="sub">Sanitizing Gateway Workaround (Coding + Tools)</div></td>
+      <td><code>eastus2 -&gt; swedencentral</code></td>
+      <td><span class="badge badge-blue">Sanitize</span></td>
+      <td>2 turns / 7 HTTP</td>
+      <td><code>200, 200, 200, 200, 200, 200, 200</code></td>
+      <td class="num">4 seen / <strong>1</strong> kept / <strong class="warn-txt">3</strong> stripped</td>
+      <td><span class="badge badge-pass">PASS (2/2 turns, ALL_TESTS_PASSED)</span></td>
+    </tr>
+    
+    <tr>
+      <td><strong><a href="#sc-S6">S6</a></strong><div class="sub">Single-Region Co-Located Baseline</div></td>
+      <td><code>swedencentral (3 models)</code></td>
+      <td><span class="badge badge-gray">Passthrough</span></td>
+      <td>3 turns / 3 HTTP</td>
+      <td><code>200, 200, 200</code></td>
+      <td class="num">3 seen / <strong>3</strong> kept / <strong class="">0</strong> stripped</td>
+      <td><span class="badge badge-pass">PASS (3/3 turns, 0 items stripped)</span></td>
+    </tr>
+    </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Complete 20-Call Wire Telemetry</h2>
+    <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr><th class="num">#</th><th>Turn</th><th>Mode</th><th>Model / Region</th><th>HTTP</th><th>Incoming rs_*</th><th>Gateway Action</th><th>Emitted rs_*</th><th class="num">In Tok</th><th class="num">Cached</th><th class="num">Reason Tok</th><th class="num">ms</th></tr>
+        </thead>
+        <tbody>
+    <tr>
+      <td class="num">#01</td>
+      <td><strong>S1</strong> T1</td>
+      <td><span class="badge badge-gray">passthrough</span></td>
+      <td><code>gpt-6.1-sol</code><div class="sub">eastus2</div></td>
+      <td><span class="badge badge-pass">200</span></td>
+      <td>—</td>
+      <td>Verbatim</td>
+      <td><code>rs_00975b891bd97…b676a7</code> <span class='muted'>(2532B)</span></td>
+      <td class="num">10,653</td>
+      <td class="num">0</td>
+      <td class="num">122</td>
+      <td class="num">5739</td>
+    </tr>
+    
+    <tr>
+      <td class="num">#02</td>
+      <td><strong>S1</strong> T2</td>
+      <td><span class="badge badge-gray">passthrough</span></td>
+      <td><code>gpt-6-luna</code><div class="sub">eastus2</div></td>
+      <td><span class="badge badge-pass">200</span></td>
+      <td><code>rs_00975b891bd97…b676a7</code> <span class='muted'>(eastus2, 2532B)</span></td>
+      <td>Verbatim</td>
+      <td><code>rs_00975b891bd97…e5f02d</code> <span class='muted'>(1572B)</span></td>
+      <td class="num">14,379</td>
+      <td class="num">0</td>
+      <td class="num">20</td>
+      <td class="num">2446</td>
+    </tr>
+    
+    <tr>
+      <td class="num">#03</td>
+      <td><strong>S2</strong> T1</td>
+      <td><span class="badge badge-gray">passthrough</span></td>
+      <td><code>gpt-6.1-sol</code><div class="sub">eastus2</div></td>
+      <td><span class="badge badge-pass">200</span></td>
+      <td>—</td>
+      <td>Verbatim</td>
+      <td><code>rs_0a4ee9e87c3b2…8807be</code> <span class='muted'>(2680B)</span></td>
+      <td class="num">10,661</td>
+      <td class="num">0</td>
+      <td class="num">154</td>
+      <td class="num">6290</td>
+    </tr>
+    
+    <tr>
+      <td class="num">#04</td>
+      <td><strong>S2</strong> T2</td>
+      <td><span class="badge badge-gray">passthrough</span></td>
+      <td><code>gpt-6.1-terra</code><div class="sub">swedencentral</div></td>
+      <td><span class="badge badge-fail">400</span></td>
+      <td><code>rs_0a4ee9e87c3b2…8807be</code> <span class='muted'>(eastus2, 2680B)</span></td>
+      <td>Verbatim</td>
+      <td>—</td>
+      <td class="num">—</td>
+      <td class="num">—</td>
+      <td class="num">—</td>
+      <td class="num">344</td>
+    </tr>
+    
+    <tr>
+      <td class="num">#05</td>
+      <td><strong>S2</strong> T3</td>
+      <td><span class="badge badge-gray">passthrough</span></td>
+      <td><code>gpt-6.1-sol</code><div class="sub">eastus2</div></td>
+      <td><span class="badge badge-pass">200</span></td>
+      <td><code>rs_0a4ee9e87c3b2…8807be</code> <span class='muted'>(eastus2, 2680B)</span></td>
+      <td>Verbatim</td>
+      <td><code>rs_0a4ee9e87c3b2…90182b</code> <span class='muted'>(1892B)</span></td>
+      <td class="num">19,176</td>
+      <td class="num">10,658 (56%)</td>
+      <td class="num">46</td>
+      <td class="num">3506</td>
+    </tr>
+    
+    <tr>
+      <td class="num">#06</td>
+      <td><strong>S3</strong> T1</td>
+      <td><span class="badge badge-gray">passthrough</span></td>
+      <td><code>gpt-6.1-terra</code><div class="sub">swedencentral</div></td>
+      <td><span class="badge badge-pass">200</span></td>
+      <td>—</td>
+      <td>Verbatim</td>
+      <td><code>rs_03821b8853192…df52a6</code> <span class='muted'>(2276B)</span></td>
+      <td class="num">10,590</td>
+      <td class="num">0</td>
+      <td class="num">103</td>
+      <td class="num">1842</td>
+    </tr>
+    
+    <tr>
+      <td class="num">#07</td>
+      <td><strong>S3</strong> T2</td>
+      <td><span class="badge badge-gray">passthrough</span></td>
+      <td><code>gpt-6.1-sol</code><div class="sub">eastus2</div></td>
+      <td><span class="badge badge-fail">400</span></td>
+      <td><code>rs_03821b8853192…df52a6</code> <span class='muted'>(swedencentral, 2276B)</span></td>
+      <td>Verbatim</td>
+      <td>—</td>
+      <td class="num">—</td>
+      <td class="num">—</td>
+      <td class="num">—</td>
+      <td class="num">943</td>
+    </tr>
+    
+    <tr>
+      <td class="num">#08</td>
+      <td><strong>S4</strong> T1</td>
+      <td><span class="badge badge-blue">sanitize</span></td>
+      <td><code>gpt-6.1-sol</code><div class="sub">eastus2</div></td>
+      <td><span class="badge badge-pass">200</span></td>
+      <td>—</td>
+      <td>Verbatim</td>
+      <td><code>rs_09e39a709782d…e31cf6</code> <span class='muted'>(2404B)</span></td>
+      <td class="num">10,660</td>
+      <td class="num">0</td>
+      <td class="num">121</td>
+      <td class="num">5384</td>
+    </tr>
+    
+    <tr>
+      <td class="num">#09</td>
+      <td><strong>S4</strong> T2</td>
+      <td><span class="badge badge-blue">sanitize</span></td>
+      <td><code>gpt-6.1-terra</code><div class="sub">swedencentral</div></td>
+      <td><span class="badge badge-pass">200</span></td>
+      <td><code>rs_09e39a709782d…e31cf6</code> <span class='muted'>(eastus2, 2404B)</span></td>
+      <td><span class="warn-txt"><strong>Stripped 1</strong>, kept 0</span></td>
+      <td><code>rs_09e39a709782d…86fe2d</code> <span class='muted'>(2060B)</span></td>
+      <td class="num">14,817</td>
+      <td class="num">0</td>
+      <td class="num">74</td>
+      <td class="num">2059</td>
+    </tr>
+    
+    <tr>
+      <td class="num">#10</td>
+      <td><strong>S4</strong> T3</td>
+      <td><span class="badge badge-blue">sanitize</span></td>
+      <td><code>gpt-6.1-sol</code><div class="sub">eastus2</div></td>
+      <td><span class="badge badge-pass">200</span></td>
+      <td><code>rs_09e39a709782d…e31cf6</code> <span class='muted'>(eastus2, 2404B)</span><br><code>rs_09e39a709782d…86fe2d</code> <span class='muted'>(swedencentral, 2060B)</span></td>
+      <td><span class="warn-txt"><strong>Stripped 1</strong>, kept 1</span></td>
+      <td><code>rs_09e39a709782d…667b7f</code> <span class='muted'>(1548B)</span></td>
+      <td class="num">19,181</td>
+      <td class="num">10,657 (56%)</td>
+      <td class="num">18</td>
+      <td class="num">2765</td>
+    </tr>
+    
+    <tr>
+      <td class="num">#11</td>
+      <td><strong>S5</strong> T1</td>
+      <td><span class="badge badge-blue">sanitize</span></td>
+      <td><code>gpt-6.1-sol</code><div class="sub">eastus2</div></td>
+      <td><span class="badge badge-pass">200</span></td>
+      <td>—</td>
+      <td>Verbatim</td>
+      <td>—</td>
+      <td class="num">10,651</td>
+      <td class="num">0</td>
+      <td class="num">0</td>
+      <td class="num">4645</td>
+    </tr>
+    
+    <tr>
+      <td class="num">#12</td>
+      <td><strong>S5</strong> T1</td>
+      <td><span class="badge badge-blue">sanitize</span></td>
+      <td><code>gpt-6.1-sol</code><div class="sub">eastus2</div></td>
+      <td><span class="badge badge-pass">200</span></td>
+      <td>—</td>
+      <td>Verbatim</td>
+      <td>—</td>
+      <td class="num">10,980</td>
+      <td class="num">10,648 (97%)</td>
+      <td class="num">0</td>
+      <td class="num">3148</td>
+    </tr>
+    
+    <tr>
+      <td class="num">#13</td>
+      <td><strong>S5</strong> T1</td>
+      <td><span class="badge badge-blue">sanitize</span></td>
+      <td><code>gpt-6.1-sol</code><div class="sub">eastus2</div></td>
+      <td><span class="badge badge-pass">200</span></td>
+      <td>—</td>
+      <td>Verbatim</td>
+      <td><code>rs_0b02ddedfdc6f…984ef9</code> <span class='muted'>(1996B)</span></td>
+      <td class="num">11,565</td>
+      <td class="num">10,977 (95%)</td>
+      <td class="num">51</td>
+      <td class="num">6539</td>
+    </tr>
+    
+    <tr>
+      <td class="num">#14</td>
+      <td><strong>S5</strong> T1</td>
+      <td><span class="badge badge-blue">sanitize</span></td>
+      <td><code>gpt-6.1-sol</code><div class="sub">eastus2</div></td>
+      <td><span class="badge badge-pass">200</span></td>
+      <td><code>rs_0b02ddedfdc6f…984ef9</code> <span class='muted'>(eastus2, 1996B)</span></td>
+      <td><span class="ok-txt">Kept 1 (same region)</span></td>
+      <td>—</td>
+      <td class="num">12,050</td>
+      <td class="num">11,562 (96%)</td>
+      <td class="num">0</td>
+      <td class="num">8636</td>
+    </tr>
+    
+    <tr>
+      <td class="num">#15</td>
+      <td><strong>S5</strong> T2</td>
+      <td><span class="badge badge-blue">sanitize</span></td>
+      <td><code>gpt-6.1-terra</code><div class="sub">swedencentral</div></td>
+      <td><span class="badge badge-pass">200</span></td>
+      <td><code>rs_0b02ddedfdc6f…984ef9</code> <span class='muted'>(eastus2, 1996B)</span></td>
+      <td><span class="warn-txt"><strong>Stripped 1</strong>, kept 0</span></td>
+      <td>—</td>
+      <td class="num">16,566</td>
+      <td class="num">0</td>
+      <td class="num">0</td>
+      <td class="num">2144</td>
+    </tr>
+    
+    <tr>
+      <td class="num">#16</td>
+      <td><strong>S5</strong> T2</td>
+      <td><span class="badge badge-blue">sanitize</span></td>
+      <td><code>gpt-6.1-terra</code><div class="sub">swedencentral</div></td>
+      <td><span class="badge badge-pass">200</span></td>
+      <td><code>rs_0b02ddedfdc6f…984ef9</code> <span class='muted'>(eastus2, 1996B)</span></td>
+      <td><span class="warn-txt"><strong>Stripped 1</strong>, kept 0</span></td>
+      <td>—</td>
+      <td class="num">16,714</td>
+      <td class="num">16,563 (99%)</td>
+      <td class="num">0</td>
+      <td class="num">2016</td>
+    </tr>
+    
+    <tr>
+      <td class="num">#17</td>
+      <td><strong>S5</strong> T2</td>
+      <td><span class="badge badge-blue">sanitize</span></td>
+      <td><code>gpt-6.1-terra</code><div class="sub">swedencentral</div></td>
+      <td><span class="badge badge-pass">200</span></td>
+      <td><code>rs_0b02ddedfdc6f…984ef9</code> <span class='muted'>(eastus2, 1996B)</span></td>
+      <td><span class="warn-txt"><strong>Stripped 1</strong>, kept 0</span></td>
+      <td>—</td>
+      <td class="num">17,249</td>
+      <td class="num">16,711 (97%)</td>
+      <td class="num">0</td>
+      <td class="num">1918</td>
+    </tr>
+    
+    <tr>
+      <td class="num">#18</td>
+      <td><strong>S6</strong> T1</td>
+      <td><span class="badge badge-gray">colocated</span></td>
+      <td><code>gpt-5.4</code><div class="sub">swedencentral</div></td>
+      <td><span class="badge badge-pass">200</span></td>
+      <td>—</td>
+      <td>Verbatim</td>
+      <td><code>rs_0189f69a574b1…a80f4c</code> <span class='muted'>(3064B)</span></td>
+      <td class="num">11,642</td>
+      <td class="num">0</td>
+      <td class="num">158</td>
+      <td class="num">5489</td>
+    </tr>
+    
+    <tr>
+      <td class="num">#19</td>
+      <td><strong>S6</strong> T2</td>
+      <td><span class="badge badge-gray">colocated</span></td>
+      <td><code>gpt-6.1-terra</code><div class="sub">swedencentral</div></td>
+      <td><span class="badge badge-pass">200</span></td>
+      <td><code>rs_0189f69a574b1…a80f4c</code> <span class='muted'>(swedencentral, 3064B)</span></td>
+      <td>Verbatim</td>
+      <td><code>rs_0189f69a574b1…92d10f</code> <span class='muted'>(1528B)</span></td>
+      <td class="num">12,396</td>
+      <td class="num">0</td>
+      <td class="num">15</td>
+      <td class="num">1126</td>
+    </tr>
+    
+    <tr>
+      <td class="num">#20</td>
+      <td><strong>S6</strong> T3</td>
+      <td><span class="badge badge-gray">colocated</span></td>
+      <td><code>gpt-6-astra</code><div class="sub">swedencentral</div></td>
+      <td><span class="badge badge-pass">200</span></td>
+      <td><code>rs_0189f69a574b1…a80f4c</code> <span class='muted'>(swedencentral, 3064B)</span><br><code>rs_0189f69a574b1…92d10f</code> <span class='muted'>(swedencentral, 1528B)</span></td>
+      <td>Verbatim</td>
+      <td><code>rs_0189f69a574b1…0a23d3</code> <span class='muted'>(1548B)</span></td>
+      <td class="num">16,579</td>
+      <td class="num">0</td>
+      <td class="num">18</td>
+      <td class="num">1806</td>
+    </tr>
+    </tbody>
+      </table>
+    </div>
+  </section>
+
+  
+    <section class="card scenario-card" id="sc-S1">
+      <div class="sc-header">
+        <div>
+          <span class="sc-id">S1</span>
+          <h3>Same-Region Control</h3>
+          <div class="muted">Passthrough gateway, both models in eastus2 (aoai-region-a)</div>
+        </div>
+        <div><span class="badge badge-pass">PASS (2/2 turns)</span></div>
+      </div>
+      
+        <div class="turn-box ">
+          <div class="turn-header">
+            <div><span class="turn-num">Turn 1</span> <code>gpt-6.1-sol</code> &middot; <span class="muted">new session</span></div>
+            <div><span class="badge badge-pass">Exit 0 (6003 ms)</span></div>
+          </div>
+          <div class="turn-prompt"><strong>Prompt:</strong> Remember codename CEDAR-19. Find the smallest positive integer n such that n mod 3 = 2, n mod 5 = 3, and n mod 7 = 2. Show brief reasoning and state both codename and n.</div>
+          
+          <div class="agent-msg"><strong>Codex CLI response:</strong><pre>Codename: **CEDAR-19**. The smallest positive integer is **n = 23**.
+
+The mod 3 and mod 7 conditions give \(n=2+21k\). Modulo 5, this becomes \(2+k\equiv3\), so the smallest eligible \(k\) is 1, giving \(n=23\).</pre></div>
+          <div class="wire-stack">
+            <div class="wire-call">
+              <div class="wire-head">
+                <span><strong>Call #1</strong> &middot; <code>gpt-6.1-sol</code> @ <code>eastus2</code> (aoai-region-a)</span>
+                <span><span class="badge badge-pass">HTTP 200</span> &middot; 5739 ms &middot; in=10,653 (cached=0) &middot; r_tok=122</span>
+              </div>
+              <div class="wire-note info-bg"><strong>Emitted encrypted reasoning:</strong> <code>rs_00975b891bd97…b676a7 (2532B)</code></div>
+            </div>
+            </div>
+        </div>
+        
+        <div class="turn-box ">
+          <div class="turn-header">
+            <div><span class="turn-num">Turn 2</span> <code>gpt-6-luna</code> &middot; <span class="muted">codex exec resume</span></div>
+            <div><span class="badge badge-pass">Exit 0 (2732 ms)</span></div>
+          </div>
+          <div class="turn-prompt"><strong>Prompt:</strong> Using n from the previous turn, compute n^2 + 100 and repeat the codename CEDAR-19. Reply concisely.</div>
+          
+          <div class="agent-msg"><strong>Codex CLI response:</strong><pre>CEDAR-19: \(23^2+100=\mathbf{629}\).</pre></div>
+          <div class="wire-stack">
+            <div class="wire-call">
+              <div class="wire-head">
+                <span><strong>Call #2</strong> &middot; <code>gpt-6-luna</code> @ <code>eastus2</code> (aoai-region-a)</span>
+                <span><span class="badge badge-pass">HTTP 200</span> &middot; 2446 ms &middot; in=14,379 (cached=0) &middot; r_tok=20</span>
+              </div>
+              <div class="wire-note ok-bg"><strong>Encrypted item(s) preserved:</strong> <code>rs_00975b891bd97…b676a7 (eastus2, 2532B)</code></div><div class="wire-note info-bg"><strong>Emitted encrypted reasoning:</strong> <code>rs_00975b891bd97…e5f02d (1572B)</code></div>
+            </div>
+            </div>
+        </div>
+        
+      
+    </section>
+    
+    <section class="card scenario-card" id="sc-S2">
+      <div class="sc-header">
+        <div>
+          <span class="sc-id">S2</span>
+          <h3>Cross-Region Failure &amp; Return Recovery</h3>
+          <div class="muted">Passthrough gateway: gpt-6.1-sol (eastus2) -&gt; gpt-6.1-terra (swedencentral) -&gt; back to gpt-6.1-sol (eastus2)</div>
+        </div>
+        <div><span class="badge badge-repro">REPRODUCED HTTP 400 on T2; T3 recovered</span></div>
+      </div>
+      
+        <div class="turn-box ">
+          <div class="turn-header">
+            <div><span class="turn-num">Turn 1</span> <code>gpt-6.1-sol</code> &middot; <span class="muted">new session</span></div>
+            <div><span class="badge badge-pass">Exit 0 (6574 ms)</span></div>
+          </div>
+          <div class="turn-prompt"><strong>Prompt:</strong> Remember codename ALPHA-7391. Find the smallest positive integer n such that n mod 3 = 2, n mod 5 = 3, n mod 7 = 2, and n^2 mod 11 = 4. State codename and n concisely.</div>
+          
+          <div class="agent-msg"><strong>Codex CLI response:</strong><pre>ALPHA-7391: n = 233.</pre></div>
+          <div class="wire-stack">
+            <div class="wire-call">
+              <div class="wire-head">
+                <span><strong>Call #3</strong> &middot; <code>gpt-6.1-sol</code> @ <code>eastus2</code> (aoai-region-a)</span>
+                <span><span class="badge badge-pass">HTTP 200</span> &middot; 6290 ms &middot; in=10,661 (cached=0) &middot; r_tok=154</span>
+              </div>
+              <div class="wire-note info-bg"><strong>Emitted encrypted reasoning:</strong> <code>rs_0a4ee9e87c3b2…8807be (2680B)</code></div>
+            </div>
+            </div>
+        </div>
+        
+        <div class="turn-box turn-fail">
+          <div class="turn-header">
+            <div><span class="turn-num">Turn 2</span> <code>gpt-6.1-terra</code> &middot; <span class="muted">codex exec resume</span></div>
+            <div><span class="badge badge-fail">Exit 1 (525 ms)</span></div>
+          </div>
+          <div class="turn-prompt"><strong>Prompt:</strong> Multiply your previous n by 13 and repeat the codename. Reply in one short line.</div>
+          
+          <div class="agent-msg"><strong>Codex CLI surfaced error:</strong><pre class="err-box">{
+  &quot;error&quot;: {
+    &quot;message&quot;: &quot;The encrypted content for item rs_0a4ee9e87c3b2ead016b176f346a9087d1bc38ab5bda8807be could not be verified. Reason: Encrypted content could not be decrypted or parsed.&quot;,
+    &quot;type&quot;: &quot;invalid_request_error&quot;,
+    &quot;param&quot;: null,
+    &quot;code&quot;: &quot;invalid_encrypted_content&quot;
+  }
+}</pre></div>
+          <div class="wire-stack">
+            <div class="wire-call">
+              <div class="wire-head">
+                <span><strong>Call #4</strong> &middot; <code>gpt-6.1-terra</code> @ <code>swedencentral</code> (aoai-region-b)</span>
+                <span><span class="badge badge-fail">HTTP 400</span> &middot; 344 ms &middot; in=— (cached=—) &middot; r_tok=—</span>
+              </div>
+              <div class="wire-note ok-bg"><strong>Encrypted item(s) preserved:</strong> <code>rs_0a4ee9e87c3b2…8807be (eastus2, 2680B)</code></div><pre class="err-box">{
+  &quot;message&quot;: &quot;The encrypted content for item rs_0a4ee9e87c3b2ead016b176f346a9087d1bc38ab5bda8807be could not be verified. Reason: Encrypted content could not be decrypted or parsed.&quot;,
+  &quot;type&quot;: &quot;invalid_request_error&quot;,
+  &quot;param&quot;: null,
+  &quot;code&quot;: &quot;invalid_encrypted_content&quot;
+}</pre>
+            </div>
+            </div>
+        </div>
+        
+        <div class="turn-box ">
+          <div class="turn-header">
+            <div><span class="turn-num">Turn 3</span> <code>gpt-6.1-sol</code> &middot; <span class="muted">codex exec resume</span></div>
+            <div><span class="badge badge-pass">Exit 0 (3781 ms)</span></div>
+          </div>
+          <div class="turn-prompt"><strong>Prompt:</strong> We switched back to your region. Confirm session continuity by repeating the codename and computing n + 7.</div>
+          
+          <div class="agent-msg"><strong>Codex CLI response:</strong><pre>ALPHA-7391: n + 7 = 240.</pre></div>
+          <div class="wire-stack">
+            <div class="wire-call">
+              <div class="wire-head">
+                <span><strong>Call #5</strong> &middot; <code>gpt-6.1-sol</code> @ <code>eastus2</code> (aoai-region-a)</span>
+                <span><span class="badge badge-pass">HTTP 200</span> &middot; 3506 ms &middot; in=19,176 (cached=10,658) &middot; r_tok=46</span>
+              </div>
+              <div class="wire-note ok-bg"><strong>Encrypted item(s) preserved:</strong> <code>rs_0a4ee9e87c3b2…8807be (eastus2, 2680B)</code></div><div class="wire-note info-bg"><strong>Emitted encrypted reasoning:</strong> <code>rs_0a4ee9e87c3b2…90182b (1892B)</code></div>
+            </div>
+            </div>
+        </div>
+        
+      
+    </section>
+    
+    <section class="card scenario-card" id="sc-S3">
+      <div class="sc-header">
+        <div>
+          <span class="sc-id">S3</span>
+          <h3>Reverse Cross-Region Failure</h3>
+          <div class="muted">Passthrough gateway: gpt-6.1-terra (swedencentral) -&gt; gpt-6.1-sol (eastus2)</div>
+        </div>
+        <div><span class="badge badge-repro">REPRODUCED HTTP 400 on T2 (symmetric)</span></div>
+      </div>
+      
+        <div class="turn-box ">
+          <div class="turn-header">
+            <div><span class="turn-num">Turn 1</span> <code>gpt-6.1-terra</code> &middot; <span class="muted">new session</span></div>
+            <div><span class="badge badge-pass">Exit 0 (2115 ms)</span></div>
+          </div>
+          <div class="turn-prompt"><strong>Prompt:</strong> Remember codename BALTIC-808. Find the smallest positive integer k &gt; 10 such that k mod 4 = 3, k mod 5 = 2, and k mod 7 = 1. State codename and k concisely.</div>
+          
+          <div class="agent-msg"><strong>Codex CLI response:</strong><pre>BALTIC-808: **k = 127**.</pre></div>
+          <div class="wire-stack">
+            <div class="wire-call">
+              <div class="wire-head">
+                <span><strong>Call #6</strong> &middot; <code>gpt-6.1-terra</code> @ <code>swedencentral</code> (aoai-region-b)</span>
+                <span><span class="badge badge-pass">HTTP 200</span> &middot; 1842 ms &middot; in=10,590 (cached=0) &middot; r_tok=103</span>
+              </div>
+              <div class="wire-note info-bg"><strong>Emitted encrypted reasoning:</strong> <code>rs_03821b8853192…df52a6 (2276B)</code></div>
+            </div>
+            </div>
+        </div>
+        
+        <div class="turn-box turn-fail">
+          <div class="turn-header">
+            <div><span class="turn-num">Turn 2</span> <code>gpt-6.1-sol</code> &middot; <span class="muted">codex exec resume</span></div>
+            <div><span class="badge badge-fail">Exit 1 (1135 ms)</span></div>
+          </div>
+          <div class="turn-prompt"><strong>Prompt:</strong> Double k from the previous turn and repeat the codename.</div>
+          
+          <div class="agent-msg"><strong>Codex CLI surfaced error:</strong><pre class="err-box">{
+  &quot;error&quot;: {
+    &quot;message&quot;: &quot;The encrypted content for item rs_03821b885319273d016b176f3dfc6487d1b345ec2583df52a6 could not be verified. Reason: Encrypted content could not be decrypted or parsed.&quot;,
+    &quot;type&quot;: &quot;invalid_request_error&quot;,
+    &quot;param&quot;: null,
+    &quot;code&quot;: &quot;invalid_encrypted_content&quot;
+  }
+}</pre></div>
+          <div class="wire-stack">
+            <div class="wire-call">
+              <div class="wire-head">
+                <span><strong>Call #7</strong> &middot; <code>gpt-6.1-sol</code> @ <code>eastus2</code> (aoai-region-a)</span>
+                <span><span class="badge badge-fail">HTTP 400</span> &middot; 943 ms &middot; in=— (cached=—) &middot; r_tok=—</span>
+              </div>
+              <div class="wire-note ok-bg"><strong>Encrypted item(s) preserved:</strong> <code>rs_03821b8853192…df52a6 (swedencentral, 2276B)</code></div><pre class="err-box">{
+  &quot;message&quot;: &quot;The encrypted content for item rs_03821b885319273d016b176f3dfc6487d1b345ec2583df52a6 could not be verified. Reason: Encrypted content could not be decrypted or parsed.&quot;,
+  &quot;type&quot;: &quot;invalid_request_error&quot;,
+  &quot;param&quot;: null,
+  &quot;code&quot;: &quot;invalid_encrypted_content&quot;
+}</pre>
+            </div>
+            </div>
+        </div>
+        
+      
+    </section>
+    
+    <section class="card scenario-card" id="sc-S4">
+      <div class="sc-header">
+        <div>
+          <span class="sc-id">S4</span>
+          <h3>Sanitizing Gateway Workaround (Round-Trip)</h3>
+          <div class="muted">Sanitizing gateway tracks rs_* issuing region and strips only foreign-region encrypted reasoning on region hop</div>
+        </div>
+        <div><span class="badge badge-pass">PASS (3/3 turns, selective stripping)</span></div>
+      </div>
+      
+        <div class="turn-box ">
+          <div class="turn-header">
+            <div><span class="turn-num">Turn 1</span> <code>gpt-6.1-sol</code> &middot; <span class="muted">new session</span></div>
+            <div><span class="badge badge-pass">Exit 0 (5645 ms)</span></div>
+          </div>
+          <div class="turn-prompt"><strong>Prompt:</strong> Remember codename ORION-42. Find the smallest positive integer n such that n mod 3 = 2, n mod 5 = 3, n mod 7 = 2, and n^2 mod 11 = 4. State codename and n concisely.</div>
+          
+          <div class="agent-msg"><strong>Codex CLI response:</strong><pre>ORION-42: n = 233.</pre></div>
+          <div class="wire-stack">
+            <div class="wire-call">
+              <div class="wire-head">
+                <span><strong>Call #8</strong> &middot; <code>gpt-6.1-sol</code> @ <code>eastus2</code> (aoai-region-a)</span>
+                <span><span class="badge badge-pass">HTTP 200</span> &middot; 5384 ms &middot; in=10,660 (cached=0) &middot; r_tok=121</span>
+              </div>
+              <div class="wire-note info-bg"><strong>Emitted encrypted reasoning:</strong> <code>rs_09e39a709782d…e31cf6 (2404B)</code></div>
+            </div>
+            </div>
+        </div>
+        
+        <div class="turn-box ">
+          <div class="turn-header">
+            <div><span class="turn-num">Turn 2</span> <code>gpt-6.1-terra</code> &middot; <span class="muted">codex exec resume</span></div>
+            <div><span class="badge badge-pass">Exit 0 (2342 ms)</span></div>
+          </div>
+          <div class="turn-prompt"><strong>Prompt:</strong> Multiply your previous n by 13 and repeat the codename. Show brief verification and reply concisely.</div>
+          
+          <div class="agent-msg"><strong>Codex CLI response:</strong><pre>ORION-42: **3029**.
+
+Verification: 233 × 13 = 2330 + 699 = 3029.</pre></div>
+          <div class="wire-stack">
+            <div class="wire-call">
+              <div class="wire-head">
+                <span><strong>Call #9</strong> &middot; <code>gpt-6.1-terra</code> @ <code>swedencentral</code> (aoai-region-b)</span>
+                <span><span class="badge badge-pass">HTTP 200</span> &middot; 2059 ms &middot; in=14,817 (cached=0) &middot; r_tok=74</span>
+              </div>
+              <div class="wire-note warn-bg"><strong>Gateway stripped 1 foreign item(s):</strong> <code>rs_09e39a709782d…e31cf6 (eastus2-&gt;swedencentral, 2404B)</code></div><div class="wire-note info-bg"><strong>Emitted encrypted reasoning:</strong> <code>rs_09e39a709782d…86fe2d (2060B)</code></div>
+            </div>
+            </div>
+        </div>
+        
+        <div class="turn-box ">
+          <div class="turn-header">
+            <div><span class="turn-num">Turn 3</span> <code>gpt-6.1-sol</code> &middot; <span class="muted">codex exec resume</span></div>
+            <div><span class="badge badge-pass">Exit 0 (3036 ms)</span></div>
+          </div>
+          <div class="turn-prompt"><strong>Prompt:</strong> Take the product from the previous turn, subtract 85, and repeat the codename. Reply in one short line.</div>
+          
+          <div class="agent-msg"><strong>Codex CLI response:</strong><pre>ORION-42: 3029 − 85 = 2944.</pre></div>
+          <div class="wire-stack">
+            <div class="wire-call">
+              <div class="wire-head">
+                <span><strong>Call #10</strong> &middot; <code>gpt-6.1-sol</code> @ <code>eastus2</code> (aoai-region-a)</span>
+                <span><span class="badge badge-pass">HTTP 200</span> &middot; 2765 ms &middot; in=19,181 (cached=10,657) &middot; r_tok=18</span>
+              </div>
+              <div class="wire-note ok-bg"><strong>Encrypted item(s) preserved:</strong> <code>rs_09e39a709782d…e31cf6 (eastus2, 2404B)</code></div><div class="wire-note warn-bg"><strong>Gateway stripped 1 foreign item(s):</strong> <code>rs_09e39a709782d…86fe2d (swedencentral-&gt;eastus2, 2060B)</code></div><div class="wire-note info-bg"><strong>Emitted encrypted reasoning:</strong> <code>rs_09e39a709782d…667b7f (1548B)</code></div>
+            </div>
+            </div>
+        </div>
+        
+      
+    </section>
+    
+    <section class="card scenario-card" id="sc-S5">
+      <div class="sc-header">
+        <div>
+          <span class="sc-id">S5</span>
+          <h3>Sanitizing Gateway Workaround (Coding + Tools)</h3>
+          <div class="muted">Sanitizing gateway during real Codex shell/file tool execution + mid-session model switch to gpt-6.1-terra</div>
+        </div>
+        <div><span class="badge badge-pass">PASS (2/2 turns, ALL_TESTS_PASSED)</span></div>
+      </div>
+      
+        <div class="turn-box ">
+          <div class="turn-header">
+            <div><span class="turn-num">Turn 1</span> <code>gpt-6.1-sol</code> &middot; <span class="muted">new session</span></div>
+            <div><span class="badge badge-pass">Exit 0 (23553 ms)</span></div>
+          </div>
+          <div class="turn-prompt"><strong>Prompt:</strong> Inspect calc.py and test_calc.py in the current directory, run python3 test_calc.py to observe the failure, and analyze why the bug happens including edge cases like zero-sum weights. Do NOT edit any files yet.</div>
+          <div class="turn-sub"><strong>Codex tool executions (5):</strong><ul class="tool-list"><li><code>/bin/bash -lc &#x27;for p in /AGENTS.md /opt/AGENTS.md /opt/codex-repro/AGENTS.md /opt/codex-repro/workspace/AGENTS.md; do if [ -f &quot;$p&quot; ]; then printf &#x27;&quot;&#x27;\\n%s\\n&#x27; \&quot;&quot;&#x27;$p&quot;; cat &quot;$p&quot;; fi; done&#x27;</code> (exit 0)</li><li><code>/bin/bash -lc &quot;pwd &amp;&amp; rg --files -g &#x27;AGENTS.md&#x27; -g &#x27;calc.py&#x27; -g &#x27;test_calc.py&#x27; -g &#x27;&quot;&#x27;!**/.git/**&#x27;&quot;&#x27;&quot;</code> (exit 0)</li><li><code>/bin/bash -lc &#x27;if [ -f AGENTS.md ]; then cat AGENTS.md; fi
+nl -ba calc.py
+nl -ba test_calc.py&#x27;</code> (exit 0)</li><li><code>/bin/bash -lc &#x27;PYTHONDONTWRITEBYTECODE=1 python3 test_calc.py&#x27;</code> (exit 1)</li><li><code>/bin/bash -lc &quot;PYTHONDONTWRITEBYTECODE=1 python3 - &lt;&lt;&#x27;PY&#x27;
+from calc import weighted_avg
+cases = [
+    (&#x27;first test&#x27;, [(10, 1), (20, 3)]),
+    (&#x27;second test&#x27;, [(5, 2), (15, 2)]),
+    (&#x27;third test&#x27;, [(100, 0), (50, 5)]),
+    (&#x27;all weights zero&#x27;, [(10, 0), (20, 0)]),
+    (&#x27;weights cancel&#x27;, [(10, 1), (20, -1)]),
+    (&#x27;single weighted value&#x27;, [(10, 3)]),
+    (&#x27;unit weights&#x27;, [(10, 1), (20, 1)]),
+    (&#x27;empty input&#x27;, []),
+]
+for label, pairs in cases:
+    try:
+        print(f&#x27;{label}: result={weighted_avg(pairs)&quot;&#x27;!r}, sum_weights={sum(w for _, w in pairs)}&#x27;&quot;&#x27;)
+    except Exception as exc:
+        print(f&#x27;{label}: {type(exc).__name__}: {exc}&#x27;)
+PY&quot;</code> (exit 0)</li></ul></div>
+          <div class="agent-msg"><strong>Codex CLI response:</strong><pre>I’ll inspect both files, run the tests, and analyze the failure and weight edge cases without editing anything.
+The test run failed at [test_calc.py:2](/workspace/demo-repo/test_calc.py:2) with `AssertionError: expected 17.5`. No files were edited.
+
+The bug is at [calc.py:6](/workspace/demo-repo/calc.py:6): the function divides the weighted total by the number of pairs. A weighted average requires:
+
+`sum(value * weight) / sum(weight)`
+
+For the first test, the numerator is `70`; dividing by `2` produces `35.0`, while dividing by the total weight, `4`, produces `17.5`.
+
+Running each case separately confirmed all three assertions would fail:
+
+| Test input | Current result | Expected |
+|---|---:|---:|
+| `[(10, 1), (20, 3)]` | 35.0 | 17.5 |
+| `[(5, 2), (15, 2)]` | 20.0 | 10.0 |
+| `[(100, 0), (50, 5)]` | 125.0 | 50.0 |
+
+Edge cases:
+
+- **Zero-sum weights:** The weighted average is undefined. All-zero weights currently return `0.0`; canceling weights such as `[(10, 1), (20, -1)]` return `-5.0`. Simply correcting the denominator would cause `ZeroDivisionError`; deliberate handling is needed.
+- **Zero-weight entries:** They should contribute nothing, but currently increase the denominator and distort the result.
+- **Empty input:** Already raises `ValueError(&#x27;empty&#x27;)`.
+- **Negative weights:** Currently accepted. Whether to allow them needs a defined contract; cancellation can produce zero total weight.
+- **Accidental correctness:** Unit weights work because their sum equals the pair count. Equal weights other than `1` generally give incorrect results.</pre></div>
+          <div class="wire-stack">
+            <div class="wire-call">
+              <div class="wire-head">
+                <span><strong>Call #11</strong> &middot; <code>gpt-6.1-sol</code> @ <code>eastus2</code> (aoai-region-a)</span>
+                <span><span class="badge badge-pass">HTTP 200</span> &middot; 4645 ms &middot; in=10,651 (cached=0) &middot; r_tok=0</span>
+              </div>
+              
+            </div>
+            
+            <div class="wire-call">
+              <div class="wire-head">
+                <span><strong>Call #12</strong> &middot; <code>gpt-6.1-sol</code> @ <code>eastus2</code> (aoai-region-a)</span>
+                <span><span class="badge badge-pass">HTTP 200</span> &middot; 3148 ms &middot; in=10,980 (cached=10,648) &middot; r_tok=0</span>
+              </div>
+              
+            </div>
+            
+            <div class="wire-call">
+              <div class="wire-head">
+                <span><strong>Call #13</strong> &middot; <code>gpt-6.1-sol</code> @ <code>eastus2</code> (aoai-region-a)</span>
+                <span><span class="badge badge-pass">HTTP 200</span> &middot; 6539 ms &middot; in=11,565 (cached=10,977) &middot; r_tok=51</span>
+              </div>
+              <div class="wire-note info-bg"><strong>Emitted encrypted reasoning:</strong> <code>rs_0b02ddedfdc6f…984ef9 (1996B)</code></div>
+            </div>
+            
+            <div class="wire-call">
+              <div class="wire-head">
+                <span><strong>Call #14</strong> &middot; <code>gpt-6.1-sol</code> @ <code>eastus2</code> (aoai-region-a)</span>
+                <span><span class="badge badge-pass">HTTP 200</span> &middot; 8636 ms &middot; in=12,050 (cached=11,562) &middot; r_tok=0</span>
+              </div>
+              <div class="wire-note ok-bg"><strong>Encrypted item(s) preserved:</strong> <code>rs_0b02ddedfdc6f…984ef9 (eastus2, 1996B)</code></div>
+            </div>
+            </div>
+        </div>
+        
+        <div class="turn-box ">
+          <div class="turn-header">
+            <div><span class="turn-num">Turn 2</span> <code>gpt-6.1-terra</code> &middot; <span class="muted">codex exec resume</span></div>
+            <div><span class="badge badge-pass">Exit 0 (6477 ms)</span></div>
+          </div>
+          <div class="turn-prompt"><strong>Prompt:</strong> Now fix calc.py (including guarding against total weight == 0 with ValueError) and run python3 test_calc.py to verify ALL_TESTS_PASSED. Report the exact change and test output.</div>
+          <div class="turn-sub"><strong>Codex tool executions (3):</strong><ul class="tool-list"><li><code>/bin/bash -lc &#x27;git diff -- calc.py&#x27;</code> (exit 0)</li><li><code>/bin/bash -lc &#x27;python3 test_calc.py&#x27;</code> (exit 0)</li><li><code>/bin/bash -lc &quot;PYTHONDONTWRITEBYTECODE=1 python3 - &lt;&lt;&#x27;PY&#x27;
+from calc import weighted_avg
+for pairs in ([(10, 0), (20, 0)], [(10, 1), (20, -1)]):
+    try:
+        weighted_avg(pairs)
+    except ValueError as exc:
+        assert str(exc) == &#x27;total weight is zero&#x27;
+    else:
+        raise AssertionError(f&#x27;Expected ValueError for {pairs}&#x27;)
+print(&#x27;ZERO_WEIGHT_CHECKS_PASSED&#x27;)
+PY&quot;</code> (exit 0)</li></ul></div>
+          <div class="agent-msg"><strong>Codex CLI response:</strong><pre>I’ll correct the denominator, add the zero-total-weight guard, and run the requested test.
+In [calc.py](/workspace/demo-repo/calc.py:6), replaced `len(pairs)` with `sum(w for _, w in pairs)` and added `ValueError(&#x27;total weight is zero&#x27;)` when the sum is zero.
+
+`python3 test_calc.py` output:
+
+```text
+ALL_TESTS_PASSED
+```
+
+Separate checks confirmed the zero-weight guard.</pre></div>
+          <div class="wire-stack">
+            <div class="wire-call">
+              <div class="wire-head">
+                <span><strong>Call #15</strong> &middot; <code>gpt-6.1-terra</code> @ <code>swedencentral</code> (aoai-region-b)</span>
+                <span><span class="badge badge-pass">HTTP 200</span> &middot; 2144 ms &middot; in=16,566 (cached=0) &middot; r_tok=0</span>
+              </div>
+              <div class="wire-note warn-bg"><strong>Gateway stripped 1 foreign item(s):</strong> <code>rs_0b02ddedfdc6f…984ef9 (eastus2-&gt;swedencentral, 1996B)</code></div>
+            </div>
+            
+            <div class="wire-call">
+              <div class="wire-head">
+                <span><strong>Call #16</strong> &middot; <code>gpt-6.1-terra</code> @ <code>swedencentral</code> (aoai-region-b)</span>
+                <span><span class="badge badge-pass">HTTP 200</span> &middot; 2016 ms &middot; in=16,714 (cached=16,563) &middot; r_tok=0</span>
+              </div>
+              <div class="wire-note warn-bg"><strong>Gateway stripped 1 foreign item(s):</strong> <code>rs_0b02ddedfdc6f…984ef9 (eastus2-&gt;swedencentral, 1996B)</code></div>
+            </div>
+            
+            <div class="wire-call">
+              <div class="wire-head">
+                <span><strong>Call #17</strong> &middot; <code>gpt-6.1-terra</code> @ <code>swedencentral</code> (aoai-region-b)</span>
+                <span><span class="badge badge-pass">HTTP 200</span> &middot; 1918 ms &middot; in=17,249 (cached=16,711) &middot; r_tok=0</span>
+              </div>
+              <div class="wire-note warn-bg"><strong>Gateway stripped 1 foreign item(s):</strong> <code>rs_0b02ddedfdc6f…984ef9 (eastus2-&gt;swedencentral, 1996B)</code></div>
+            </div>
+            </div>
+        </div>
+        
+      
+        <div class="disk-verify">
+          <div class="disk-title">Independent Disk Verification (<code>/workspace/demo-repo</code>)</div>
+          <div class="disk-grid">
+            <div>
+              <div class="sub">Final patched <code>calc.py</code> written by <code>gpt-6.1-terra</code>:</div>
+              <pre class="code-box">def weighted_avg(pairs):
+    &quot;&quot;&quot;Return weighted average for list of (value, weight) tuples.&quot;&quot;&quot;
+    if not pairs:
+        raise ValueError(&#x27;empty&#x27;)
+    total_v = sum(v * w for v, w in pairs)
+    total_w = sum(w for _, w in pairs)
+    if total_w == 0:
+        raise ValueError(&#x27;total weight is zero&#x27;)
+    return total_v / total_w
+</pre>
+            </div>
+            <div>
+              <div class="sub">Post-run <code>python3 test_calc.py</code> verification:</div>
+              <pre class="code-box">exit_code: 0
+stdout:    ALL_TESTS_PASSED</pre>
+            </div>
+          </div>
+        </div>
+        
+    </section>
+    
+    <section class="card scenario-card" id="sc-S6">
+      <div class="sc-header">
+        <div>
+          <span class="sc-id">S6</span>
+          <h3>Single-Region Co-Located Baseline</h3>
+          <div class="muted">Passthrough gateway, all 3 models co-located in swedencentral (aoai-region-b) with 0 stripping</div>
+        </div>
+        <div><span class="badge badge-pass">PASS (3/3 turns, 0 items stripped)</span></div>
+      </div>
+      
+        <div class="turn-box ">
+          <div class="turn-header">
+            <div><span class="turn-num">Turn 1</span> <code>gpt-5.4</code> &middot; <span class="muted">new session</span></div>
+            <div><span class="badge badge-pass">Exit 0 (5768 ms)</span></div>
+          </div>
+          <div class="turn-prompt"><strong>Prompt:</strong> Remember codename COHORT-88. Find the smallest positive integer m such that m mod 3 = 1, m mod 4 = 3, and m mod 5 = 4. State codename and m concisely.</div>
+          
+          <div class="agent-msg"><strong>Codex CLI response:</strong><pre>COHORT-88 — `m = 19`</pre></div>
+          <div class="wire-stack">
+            <div class="wire-call">
+              <div class="wire-head">
+                <span><strong>Call #18</strong> &middot; <code>gpt-5.4</code> @ <code>swedencentral</code> (aoai-region-b)</span>
+                <span><span class="badge badge-pass">HTTP 200</span> &middot; 5489 ms &middot; in=11,642 (cached=0) &middot; r_tok=158</span>
+              </div>
+              <div class="wire-note info-bg"><strong>Emitted encrypted reasoning:</strong> <code>rs_0189f69a574b1…a80f4c (3064B)</code></div>
+            </div>
+            </div>
+        </div>
+        
+        <div class="turn-box ">
+          <div class="turn-header">
+            <div><span class="turn-num">Turn 2</span> <code>gpt-6.1-terra</code> &middot; <span class="muted">codex exec resume</span></div>
+            <div><span class="badge badge-pass">Exit 0 (1401 ms)</span></div>
+          </div>
+          <div class="turn-prompt"><strong>Prompt:</strong> Compute m^2 - 19 using m from the previous turn and repeat the codename. Show brief reasoning.</div>
+          
+          <div class="agent-msg"><strong>Codex CLI response:</strong><pre>COHORT-88: \(19^2 - 19 = 361 - 19 = \mathbf{342}\).</pre></div>
+          <div class="wire-stack">
+            <div class="wire-call">
+              <div class="wire-head">
+                <span><strong>Call #19</strong> &middot; <code>gpt-6.1-terra</code> @ <code>swedencentral</code> (aoai-region-b)</span>
+                <span><span class="badge badge-pass">HTTP 200</span> &middot; 1126 ms &middot; in=12,396 (cached=0) &middot; r_tok=15</span>
+              </div>
+              <div class="wire-note ok-bg"><strong>Encrypted item(s) preserved:</strong> <code>rs_0189f69a574b1…a80f4c (swedencentral, 3064B)</code></div><div class="wire-note info-bg"><strong>Emitted encrypted reasoning:</strong> <code>rs_0189f69a574b1…92d10f (1528B)</code></div>
+            </div>
+            </div>
+        </div>
+        
+        <div class="turn-box ">
+          <div class="turn-header">
+            <div><span class="turn-num">Turn 3</span> <code>gpt-6-astra</code> &middot; <span class="muted">codex exec resume</span></div>
+            <div><span class="badge badge-pass">Exit 0 (2099 ms)</span></div>
+          </div>
+          <div class="turn-prompt"><strong>Prompt:</strong> Divide the previous turn&#x27;s result by 5 and repeat the codename. Reply in one short line.</div>
+          
+          <div class="agent-msg"><strong>Codex CLI response:</strong><pre>COHORT-88: 342 ÷ 5 = 68.4.</pre></div>
+          <div class="wire-stack">
+            <div class="wire-call">
+              <div class="wire-head">
+                <span><strong>Call #20</strong> &middot; <code>gpt-6-astra</code> @ <code>swedencentral</code> (aoai-region-b)</span>
+                <span><span class="badge badge-pass">HTTP 200</span> &middot; 1806 ms &middot; in=16,579 (cached=0) &middot; r_tok=18</span>
+              </div>
+              <div class="wire-note ok-bg"><strong>Encrypted item(s) preserved:</strong> <code>rs_0189f69a574b1…a80f4c (swedencentral, 3064B), rs_0189f69a574b1…92d10f (swedencentral, 1528B)</code></div><div class="wire-note info-bg"><strong>Emitted encrypted reasoning:</strong> <code>rs_0189f69a574b1…0a23d3 (1548B)</code></div>
+            </div>
+            </div>
+        </div>
+        
+      
+    </section>
+    
+</div>
+</body>
+</html>

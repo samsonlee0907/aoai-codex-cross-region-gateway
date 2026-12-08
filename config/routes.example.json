@@ -1,0 +1,31 @@
+{
+  "backends": {
+    "eastus2": {
+      "host": "aoai-region-a.cognitiveservices.azure.com",
+      "region": "eastus2",
+      "responses_path": "/openai/v1/responses"
+    },
+    "swedencentral": {
+      "host": "aoai-region-b.cognitiveservices.azure.com",
+      "region": "swedencentral",
+      "responses_path": "/openai/v1/responses"
+    }
+  },
+  "routes": {
+    "passthrough": {
+      "gpt-6.1-sol": ["eastus2", "gpt-6.1-sol"],
+      "gpt-6-luna": ["eastus2", "gpt-6-luna"],
+      "gpt-6.1-terra": ["swedencentral", "gpt-6.1-terra"]
+    },
+    "sanitize": {
+      "gpt-6.1-sol": ["eastus2", "gpt-6.1-sol"],
+      "gpt-6-luna": ["eastus2", "gpt-6-luna"],
+      "gpt-6.1-terra": ["swedencentral", "gpt-6.1-terra"]
+    },
+    "colocated": {
+      "gpt-5.4": ["swedencentral", "gpt-5.4"],
+      "gpt-6.1-terra": ["swedencentral", "gpt-6.1-terra"],
+      "gpt-6-astra": ["swedencentral", "gpt-6-astra"]
+    }
+  }
+}

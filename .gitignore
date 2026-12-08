@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.venv/
+logs/
+results/
+config/routes.local.json
+.DS_Store
+Thumbs.db
