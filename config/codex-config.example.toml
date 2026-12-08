@@ -1,4 +1,5 @@
-# Example ~/.codex/config.toml pointing Codex CLI at the local sanitizing gateway.
+# Example ~/.codex/config.toml pointing Codex CLI and Codex clients (VS Code extension /
+# Desktop App via `codex app-server`) at the local sanitizing gateway.
 # Export a placeholder local key (upstream auth uses Microsoft Entra ID / Managed Identity):
 #   export CODEX_GATEWAY_KEY="local-gateway-placeholder"
 

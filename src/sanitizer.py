@@ -1,8 +1,9 @@
 """Region-aware provenance tracking and selective Responses API input sanitization.
 
-Solves HTTP 400 `invalid_encrypted_content` when Codex CLI (or any stateless
-Responses API client with `store: false` and `include: ["reasoning.encrypted_content"]`)
-switches mid-session across Azure OpenAI / Microsoft Foundry regions.
+Solves HTTP 400 `invalid_encrypted_content` when Codex CLI, Codex clients
+(VS Code extension / Desktop App via `codex app-server`), or direct Responses API
+applications (`store: false` and `include: ["reasoning.encrypted_content"]`)
+switch mid-session across Azure OpenAI / Microsoft Foundry regions.
 
 Design principles:
   1. Track the issuing Azure region for every emitted encrypted item (`rs_*`, `cmp_*`).

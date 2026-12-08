@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Zero-dependency streaming SSE AI Gateway for Azure OpenAI Responses API.
 
-Routes Codex CLI requests to regional Azure OpenAI / Foundry backends using Entra ID
-authentication and provides two side-by-side route prefixes for testing and rollout:
+Routes Codex CLI, Codex clients (VS Code extension / Desktop App via `codex app-server`),
+and direct Responses API application traffic to regional Azure OpenAI / Foundry backends
+using Entra ID authentication, with side-by-side route prefixes for testing and rollout:
   - /mode/passthrough/v1/responses  (verbatim forwarding; reproduces cross-region HTTP 400)
   - /mode/sanitize/v1/responses     (selective region-aware sanitization workaround)
   - /mode/colocated/v1/responses    (optional single-region baseline route)
@@ -295,7 +296,9 @@ def make_handler(state: GatewayState) -> type[http.server.BaseHTTPRequestHandler
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Region-aware sanitizing gateway for Codex CLI on Azure OpenAI")
+    parser = argparse.ArgumentParser(
+        description="Region-aware sanitizing gateway for Codex CLI, Codex app-server clients, and direct Responses API apps on Azure OpenAI"
+    )
     parser.add_argument("--config", required=True, help="Path to routes JSON config (see config/routes.example.json)")
     parser.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8787, help="Bind port (default: 8787)")
